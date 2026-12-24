@@ -106,6 +106,7 @@ func New(timeout time.Duration, opts ...Option) Model {
 		Interval: time.Second,
 		running:  true,
 		id:       nextID(),
+		tag:      1,
 	}
 	for _, opt := range opts {
 		opt(&m)
@@ -155,6 +156,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		if m.running {
 			return m, m.tick()
 		}
+		m.tag++ // Invalidate ticks scheduled before the pause.
 		return m, nil
 	case TickMsg:
 		if !m.Running() || (msg.ID != 0 && msg.ID != m.id) {
