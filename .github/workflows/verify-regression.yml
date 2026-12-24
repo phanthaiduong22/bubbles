@@ -1,0 +1,44 @@
+name: Verify regression
+on:
+  push:
+    branches: [verify/negative-filter-index]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8
+        with:
+          ref: 4ecd65ac25de19adfe9adfe58e6b369c25708625
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c
+        with:
+          go-version: stable
+          cache: false
+      - name: Check revision and formatting
+        run: |
+          go version
+          git log -1 --format='%H %an <%ae> %cn <%ce>'
+          test "$(git rev-parse HEAD)" = "4ecd65ac25de19adfe9adfe58e6b369c25708625"
+          test "$(git rev-parse HEAD^)" = "e209d47ae15d0c36428dbcff20cd39c95d018267"
+          test -z "$(gofmt -l list/list.go list/negative_filter_index_test.go)"
+      - name: Reproduce on the original code with the new test
+        run: |
+          git restore --source=HEAD^ -- list/list.go
+          if go test -count=1 -v -run '^TestNegativeFilteredIndex$' ./list > "$RUNNER_TEMP/before.log" 2>&1; then
+            cat "$RUNNER_TEMP/before.log"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/before.log"
+          grep -F -- '--- FAIL: TestNegativeFilteredIndex' "$RUNNER_TEMP/before.log"
+          git restore -- list/list.go
+          git diff --exit-code
+      - name: Verify the fix
+        run: |
+          go test -count=1 -v -run '^TestNegativeFilteredIndex$' ./list
+          go vet ./list
+      - name: Run the suite with the race detector
+        run: go test -race -count=1 ./...
